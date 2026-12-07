@@ -11814,3 +11814,16 @@ html.is-replay #world {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* Marca própria (npm run brand:apply): o nome entra como texto no lugar do logotipo em pixels. */
+.ui-wordmark.ui-wordmark--text {
+  width: auto;
+  height: 24px;
+  font-family: var(--font-ui);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 24px;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+  color: #faf8f3;
+}

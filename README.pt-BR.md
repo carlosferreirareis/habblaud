@@ -11,6 +11,20 @@
 
 <p align="center"><a href="README.md">English</a> · <b>Português</b> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a></p>
 
+> **Este é um fork** do [marmottajr/habblaud](https://github.com/marmottajr/habblaud) (MIT), mantido bem perto do original. O que ele acrescenta:
+>
+> - **Gemini / Antigravity** ao lado do Claude Code e do Codex: sessões e uso de tokens das últimas 5 horas e 7 dias (lido dos transcripts locais; sem login, sem internet). Hooks ao vivo, opcionais: `npm run gemini:install`.
+> - **Instalação de uma linha no Windows**, que também liga o Habblaud com o Windows, sem janela de console.
+> - **Marca própria**: `npm run brand:apply -- "Sua Empresa"` troca o nome e os ícones (veja [brand/](brand/README.md)).
+>
+> **Windows, no PowerShell** (precisa de [Git](https://git-scm.com/download/win), [Node.js](https://nodejs.org) 22.12+ e [Claude Code](https://code.claude.com); ele avisa o que faltar):
+>
+> ```powershell
+> irm https://raw.githubusercontent.com/carlosferreirareis/habblaud/main/install-windows.ps1 | iex
+> ```
+>
+> Depois abra **http://localhost:4747**. Rode o mesmo comando de novo para atualizar. Quer o uso sempre na tela? Veja o [Habblaud Notch](https://github.com/carlosferreirareis/habblaud-notch).
+
 <p align="center">
   <img alt="Node.js 22.12+" src="https://img.shields.io/badge/node-%E2%89%A522.12-5fa04e?logo=node.js&logoColor=white" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-7-3178c6?logo=typescript&logoColor=white" />

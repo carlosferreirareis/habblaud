@@ -1,13 +1,14 @@
 // Notificações (opt-in): Notification do navegador para alertas com a aba oculta, sons de aviso
 // (sino de "precisa de você", estalo de conclusão; pela mesa de som da UI) e o contador no título da
 // aba quando há agentes esperando você.
+import { BRAND_NAME } from '../brand';
 import type { Notice } from '../../../shared/types';
 import type { SoundBoard } from '../audio/board';
 import type { UiComponent, UiContext } from './context';
 import { computeCounters } from './model';
 import { tr } from '../../../shared/i18n';
 
-const BASE_TITLE = 'Habblaud';
+const BASE_TITLE = BRAND_NAME;
 
 export type NotificationState = 'unsupported' | 'default' | 'granted' | 'denied';
 

@@ -2,6 +2,7 @@
 // de progresso, item da lista de tarefas e linha de atividade.
 import type { AccountInfo, Activity, AgentInfo, AgentStatus, Provider, TaskItem } from '../../../shared/types';
 import { h, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
+import { BRAND_NAME } from '../brand';
 import { WORDMARK } from './icons';
 import { shellDoneKind, shellLine, shellStage, statusLabel, type ShellWait } from './model';
 import { accountChipLabel, accountProvider, fallbackShort, showsProviderTag } from './provider';
@@ -160,7 +161,11 @@ export function updateShellActivityLine(el: HTMLElement, wait: ShellWait, now: n
 /** Nome do produto como logotipo em pixels (o texto fica para leitores de tela). */
 export function wordmark(cls = 'ui-brand__name'): HTMLElement {
   const el = h('span', { class: cls });
-  el.innerHTML = WORDMARK;
-  el.append(h('span', { class: 'ui-sr', text: 'Habblaud' }));
+  if (BRAND_NAME === 'Habblaud') {
+    el.innerHTML = WORDMARK;
+    el.append(h('span', { class: 'ui-sr', text: BRAND_NAME }));
+  } else {
+    el.append(h('span', { class: 'ui-wordmark ui-wordmark--text', text: BRAND_NAME })); // marca própria: texto, não pixels
+  }
   return el;
 }

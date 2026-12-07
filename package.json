@@ -50,7 +50,9 @@
     "release": "tsx scripts/release.ts",
     "gemini:install": "tsx scripts/gemini-install.ts install",
     "gemini:uninstall": "tsx scripts/gemini-install.ts uninstall",
-    "gemini:status": "tsx scripts/gemini-install.ts status"
+    "gemini:status": "tsx scripts/gemini-install.ts status",
+    "brand:apply": "node scripts/brand.mjs apply",
+    "brand:reset": "node scripts/brand.mjs reset"
   },
   "devDependencies": {
     "@fontsource/pixelify-sans": "^5.3.0",
