@@ -5,7 +5,8 @@
 # server starts with Windows, with no console window. Optional environment variables:
 #   HABBLAUD_DIR=<folder>        where to put Habblaud (default: %USERPROFILE%\Tools\habblaud)
 #   HABBLAUD_NO_STARTUP=1        do not create the Startup shortcut
-$ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 treats any stderr text from git/npm as an error under 'Stop': keep 'Continue' and check exit codes.
+$ErrorActionPreference = 'Continue'
 $dir = if ($env:HABBLAUD_DIR) { $env:HABBLAUD_DIR } else { Join-Path $env:USERPROFILE 'Tools\habblaud' }
 $repo = 'https://github.com/carlosferreirareis/habblaud.git'
 
@@ -29,7 +30,7 @@ if ($missing) {
 Step "Getting Habblaud into $dir"
 if (Test-Path (Join-Path $dir '.git')) { git -C $dir pull --ff-only; Run 'git pull' }
 else {
-  [void](New-Item (Split-Path $dir) -ItemType Directory -Force)
+  [void](New-Item (Split-Path $dir) -ItemType Directory -Force -ErrorAction Stop)
   git clone $repo $dir; Run 'git clone'
 }
 
