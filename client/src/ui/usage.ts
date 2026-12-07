@@ -7,14 +7,16 @@
 // Conta do Codex: os números vêm dos arquivos de sessão dele, que só se renovam enquanto alguma sessão roda; por isso
 // a idade ("há 12 min") fica sempre à mostra. Sem cota nem créditos ("sem cota") nunca vira 0%. Não há o que
 // instalar para o uso: "Como funciona" abre a ajuda na seção do Codex. Sem Opus/Sonnet nem e-mail (só o plano).
+// Conta do Gemini (Antigravity): consumo de tokens e sessões/turnos consolidado dos transcripts locais (5h e 7 dias)
+// no lugar das barras percentuais, salvo se houver janelas de cota explícitas.
 // Os medidores são só as janelas que o plano tem (`windows`, na ordem do rate_limits, rótulo pela duração): no plano
 // só semanal, nada de "5h —". Sem `windows` (Claude Code), 5 h e semana.
-import type { AccountInfo } from '../../../shared/types';
+import type { AccountInfo, GeminiWindowStats } from '../../../shared/types';
 import type { UiContext } from './context';
 import { h, KeyedList, setAttr, setHidden, setStyleVar, setText, setTitle, setVariant } from './dom';
-import { compactDuration, FIVE_HOURS_MS, formatDuration, relativeTime, usageLevel, usageWindowView, WEEK_MS, type UsageWindowView } from './format';
+import { clampPercent, compactDuration, FIVE_HOURS_MS, formatDuration, formatTokens, plural, prettyModel, relativeTime, usageLevel, usageWindowView, WEEK_MS, type UsageWindowView } from './format';
 import { ICONS } from './icons';
-import { isCodex } from './provider';
+import { isCodex, isGemini, providerOf } from './provider';
 import { usageRowFits } from './usage-row';
 import { createAccountChip, createProviderTag, updateAccountChip, updateProviderTag } from './widgets';
 import { tr } from '../../../shared/i18n';
@@ -23,6 +25,7 @@ export const SOURCE_LABEL: Record<NonNullable<AccountInfo['usage']>['source'], s
   cache: tr('cache do /usage do Claude Code'),
   statusline: tr('ao vivo (statusline do Claude Code)'),
   codex: tr('arquivos do Codex'),
+  gemini: tr('ao vivo (transcripts do Gemini)'),
 };
 
 /** Origem para mostrar: o arquivo ao vivo pode ter sido gravado pelo mod do Habblaud ou pelo tap. */
@@ -63,6 +66,15 @@ interface Meter {
   resetShort: HTMLElement;
 }
 
+interface GStat {
+  el: HTMLElement;
+  bar: HTMLElement;
+  pct: HTMLElement;
+  val: HTMLElement;
+  resetLong: HTMLElement;
+  resetShort: HTMLElement;
+}
+
 interface CardRefs {
   chip: HTMLElement;
   flag: HTMLElement;
@@ -74,6 +86,9 @@ interface CardRefs {
   meters: HTMLElement;
   /** Um medidor por janela, na ordem (os que sobram ficam escondidos). */
   meterList: Meter[];
+  gstats: HTMLElement;
+  gFive: GStat;
+  gWeek: GStat;
   msg: HTMLElement;
   msgLong: HTMLElement;
   msgShort: HTMLElement;
@@ -100,6 +115,68 @@ function createMeter(long: string, short: string, title: string): Meter {
   const label = h('span', { class: 'ui-meter__label' }, labelLong, labelShort);
   const el = h('div', { class: 'ui-meter', role: 'img', attrs: { 'aria-label': title } }, label, bar, pct, reset);
   return { el, labelLong, labelShort, bar, pct, reset, resetLong, resetShort };
+}
+
+const DEFAULT_GEMINI_5H_LIMIT = 100_000_000;
+const DEFAULT_GEMINI_7D_LIMIT = 430_000_000;
+
+function createGStat(long: string, short: string, title: string): GStat {
+  const label = h(
+    'span',
+    { class: 'ui-meter__label' },
+    h('span', { class: 'ui-meter__label-long', text: long }),
+    h('span', { class: 'ui-meter__label-short', text: short, attrs: { 'aria-hidden': 'true' } }),
+  );
+  const bar = h('span', { class: 'ui-meter__bar' }, h('span', { class: 'ui-meter__fill' }));
+  const pct = h('span', { class: 'ui-meter__pct' });
+  const val = h('span', { class: 'ui-gstat__val' });
+  const resetLong = h('span', { class: 'ui-meter__reset-long' });
+  const resetShort = h('span', { class: 'ui-meter__reset-short' });
+  const reset = h('span', { class: 'ui-meter__reset' }, resetLong, resetShort);
+  const tail = h('span', { class: 'ui-gstat__tail' }, val, reset);
+  const el = h('div', { class: 'ui-meter ui-gstat', role: 'img', attrs: { 'aria-label': title } }, label, bar, pct, tail);
+  return { el, bar, pct, val, resetLong, resetShort };
+}
+
+function updateGStat(
+  g: GStat,
+  stats: GeminiWindowStats | undefined,
+  windowName: string,
+  includeTurns: boolean,
+  fetchedAt: number,
+  now: number,
+  windowMs: number,
+): void {
+  if (!stats) {
+    setVariant(g.el, 'is-', 'none');
+    g.el.classList.remove('is-zero');
+    setStyleVar(g.bar, '--pct', '0');
+    setText(g.pct, '—');
+    setText(g.val, '');
+    setText(g.resetLong, '');
+    setText(g.resetShort, '');
+    const text = tr('{0}: sem dados', [windowName]);
+    setAttr(g.el, 'aria-label', text);
+    setTitle(g.el, text);
+    return;
+  }
+  const totalTok = stats.tokensIn + stats.tokensOut;
+  const limit = stats.limitTokens && stats.limitTokens > 0 ? stats.limitTokens : includeTurns ? DEFAULT_GEMINI_5H_LIMIT : DEFAULT_GEMINI_7D_LIMIT;
+  const p = clampPercent((totalTok / limit) * 100);
+  const view = usageWindowView({ utilization: p, resetsAt: stats.resetsAt }, fetchedAt, now, windowMs);
+  setVariant(g.el, 'is-', usageLevel(p));
+  g.el.classList.toggle('is-zero', p === 0);
+  setStyleVar(g.bar, '--pct', String(p));
+  setText(g.pct, `${p}%`);
+  setText(g.val, formatTokens(totalTok));
+  setText(g.resetLong, view?.reset && !view.renewed ? `↻ ${view.reset}` : '');
+  setText(g.resetShort, view?.resetShort && !view.renewed ? `↻${view.resetShort}` : '');
+  const sessText = plural(stats.sessions, tr('sessão'), tr('sessões'));
+  const metaText = includeTurns && stats.turns > 0 ? `${sessText} · ${plural(stats.turns, tr('turno'), tr('turnos'))}` : sessText;
+  const resetInfo = view?.reset && !view.renewed ? ` · ${view.summary}` : '';
+  const full = `${windowName}: ${p}% (${formatTokens(totalTok)} tok · ${metaText}${resetInfo})`;
+  setAttr(g.el, 'aria-label', full);
+  setTitle(g.el, full);
 }
 
 function updateMeter(m: Meter, view: UsageWindowView | null, windowName: string): void {
@@ -225,12 +302,17 @@ function hasWindows(a: Pick<AccountInfo, 'usage'>): boolean {
   return !!u && (!!u.windows?.length || !!(u.fiveHour || u.sevenDay));
 }
 
+/** Conta do Gemini tem estatísticas de tokens/sessões consolidadas dos transcripts locais? */
+export function hasGeminiStats(a: Pick<AccountInfo, 'usage' | 'provider'>): boolean {
+  return isGemini(a) && !!(a.usage?.geminiFiveHour || a.usage?.geminiSevenDay);
+}
+
 /** Estado efetivo do cartão. */
-export function cardState(a: Pick<AccountInfo, 'usage' | 'usageStatus'>): CardState {
+export function cardState(a: Pick<AccountInfo, 'usage' | 'usageStatus' | 'provider'>): CardState {
   // "Sem cota" vem antes: a leitura não traz janelas, mas não é "sem dados".
   if (a.usage?.noQuota) return 'noquota';
-  // Leitura sem nenhuma das janelas (ex.: cache do /usage sem números) vale como "sem dados".
-  if (!hasWindows(a)) return 'empty';
+  // Leitura sem nenhuma das janelas (ex.: cache do /usage sem números) nem estatísticas do Gemini vale como "sem dados".
+  if (!hasWindows(a) && !hasGeminiStats(a)) return 'empty';
   return a.usageStatus === 'ok' ? 'ok' : 'stale';
 }
 
@@ -245,6 +327,7 @@ export function showsUsageAge(a: Pick<AccountInfo, 'usage' | 'usageStatus' | 'pr
 export function usageSubtitle(a: Pick<AccountInfo, 'email' | 'plan' | 'configDir' | 'provider'>): string {
   if (a.email) return a.email;
   if (isCodex(a)) return a.plan ? tr('plano {0}', [a.plan]) : 'Codex';
+  if (isGemini(a)) return a.plan ? tr('plano {0}', [a.plan]) : 'Antigravity';
   return a.configDir;
 }
 
@@ -252,7 +335,7 @@ export function usageSubtitle(a: Pick<AccountInfo, 'email' | 'plan' | 'configDir
 export function usageMessage(a: Pick<AccountInfo, 'usage' | 'usageStatus' | 'provider'>): [string, string] {
   const state = cardState(a);
   if (state === 'noquota') return [tr('sem cota'), tr('sem cota')];
-  if (isCodex(a)) return [tr('sem dados ainda'), tr('sem dados')];
+  if (isCodex(a) || isGemini(a)) return [tr('sem dados ainda'), tr('sem dados')];
   return [tr('sem dados de uso'), tr('sem dados')];
 }
 
@@ -350,6 +433,9 @@ export class UsageCards {
     const five = createMeter('5h', '5h', tr('Sessão de 5 horas'));
     const week = createMeter(tr('Semana'), tr('Sem.'), tr('Limite semanal'));
     const meters = h('div', { class: 'ui-usage-card__meters' }, five.el, week.el);
+    const gFive = createGStat('5h', '5h', tr('Consumo nas últimas 5 horas'));
+    const gWeek = createGStat(tr('Semana'), tr('Sem.'), tr('Consumo nos últimos 7 dias'));
+    const gstats = h('div', { class: 'ui-usage-card__gstats', hidden: true }, gFive.el, gWeek.el);
     const msgLong = h('span', { class: 'ui-usage-card__msg-long', text: tr('sem dados de uso') });
     const msgShort = h('span', { class: 'ui-usage-card__msg-short', text: tr('sem dados'), attrs: { 'aria-hidden': 'true' } });
     const howLong = h('span', { class: 'ui-usage-card__how-long', text: tr('Como ativar') });
@@ -360,7 +446,12 @@ export class UsageCards {
         class: 'ui-usage-card__how',
         type: 'button',
         title: tr('Como mostrar o uso desta conta (abre a ajuda em “Contas e uso”)'),
-        on: { click: () => this.ctx.openHelp(howBtn.dataset.help === 'codex' ? 'codex' : 'usage') },
+        on: {
+          click: () => {
+            const hKey = howBtn.dataset.help;
+            this.ctx.openHelp(hKey === 'codex' ? 'codex' : hKey === 'gemini' ? 'gemini' : 'usage');
+          },
+        },
       },
       howLong,
       howShort,
@@ -376,7 +467,7 @@ export class UsageCards {
       { class: 'ui-usage-card', tabIndex: 0, attrs: { 'aria-describedby': tipId } },
       chip,
       flag,
-      h('div', { class: 'ui-usage-card__body' }, h('div', { class: 'ui-usage-card__head' }, name, prov, email, state), meters, msg),
+      h('div', { class: 'ui-usage-card__body' }, h('div', { class: 'ui-usage-card__head' }, name, prov, email, state), meters, gstats, msg),
       tip,
     );
     this.refs.set(card, {
@@ -389,6 +480,9 @@ export class UsageCards {
       stateText,
       meters,
       meterList: [five, week],
+      gstats,
+      gFive,
+      gWeek,
       msg,
       msgLong,
       msgShort,
@@ -407,13 +501,16 @@ export class UsageCards {
   private updateCard(card: HTMLElement, a: AccountInfo): void {
     const r = this.refs.get(card)!;
     const now = this.ctx.now();
-    const codex = isCodex(a);
+    const prov = providerOf(a);
+    const codex = prov === 'codex';
+    const gemini = prov === 'gemini';
     updateAccountChip(r.chip, a);
     setStyleVar(card, '--acc', a.color);
     setText(r.name, a.name);
-    updateProviderTag(r.prov, codex ? 'codex' : 'claude', a.name);
+    updateProviderTag(r.prov, prov, a.name);
     setText(r.email, usageSubtitle(a));
-    setAttr(card, 'aria-label', tr('{0}{1}: uso do plano', [a.name, codex ? ' (Codex)' : '']));
+    const provTag = codex ? ' (Codex)' : gemini ? ' (Gemini)' : '';
+    setAttr(card, 'aria-label', tr('{0}{1}: uso do plano', [a.name, provTag]));
 
     const usage = a.usage;
     const state = cardState(a);
@@ -421,9 +518,16 @@ export class UsageCards {
     // Só as janelas que o plano tem (Codex com windows); sem windows, 5 h e semana.
     const meters = usageMeters(a, now);
     const showMeters = hasWindows(a);
+    const showGstats = hasGeminiStats(a) && !showMeters;
     setHidden(r.meters, !showMeters);
     if (showMeters) syncMeters(r.meters, r.meterList, meters);
+    setHidden(r.gstats, !showGstats);
+    if (usage && showGstats) {
+      updateGStat(r.gFive, usage.geminiFiveHour, tr('Últimas 5 horas'), true, usage.fetchedAt, now, FIVE_HOURS_MS);
+      updateGStat(r.gWeek, usage.geminiSevenDay, tr('Semana'), false, usage.fetchedAt, now, WEEK_MS);
+    }
     r.meters.classList.toggle('is-dim', state !== 'ok');
+    r.gstats.classList.toggle('is-dim', state !== 'ok');
 
     // Idade dos números antigos no cabeçalho (no celular, um selo no chip faz esse papel). No Codex a idade fica
     // sempre à mostra (os números só se renovam enquanto alguma sessão roda), discreta enquanto são recentes.
@@ -443,8 +547,8 @@ export class UsageCards {
       );
     }
 
-    // Sem números: "sem dados de uso" + "Como ativar" (no Codex, "Como funciona": não há o que instalar). Sem cota:
-    // a mensagem, sem botão.
+    // Sem números: "sem dados de uso" + "Como ativar" (no Codex/Gemini, "Como funciona": não há o que instalar).
+    // Sem cota: a mensagem, sem botão.
     const [msgLong, msgShort] = usageMessage(a);
     setText(r.msgLong, msgLong);
     setText(r.msgShort, msgShort);
@@ -452,15 +556,74 @@ export class UsageCards {
     setHidden(r.how, state === 'noquota');
     r.msg.classList.toggle('is-noquota', state === 'noquota');
     setTitle(r.msg, state === 'noquota' ? codexUsageNote(a, now) : '');
-    setText(r.howLong, codex ? tr('Como funciona') : tr('Como ativar'));
-    setText(r.howShort, codex ? tr('Saber') : tr('Ativar'));
-    r.how.dataset.help = codex ? 'codex' : 'usage';
-    setTitle(r.how, codex ? tr('Como o uso do Codex chega ao Habblaud (abre a ajuda em “Codex”)') : tr('Como mostrar o uso desta conta (abre a ajuda em “Contas e uso”)'));
+    setText(r.howLong, codex || gemini ? tr('Como funciona') : tr('Como ativar'));
+    setText(r.howShort, codex || gemini ? tr('Saber') : tr('Ativar'));
+    r.how.dataset.help = codex ? 'codex' : gemini ? 'gemini' : 'usage';
+    setTitle(
+      r.how,
+      codex
+        ? tr('Como o uso do Codex chega ao Habblaud (abre a ajuda em “Codex”)')
+        : gemini
+          ? tr('Como o uso do Gemini chega ao Habblaud (abre a ajuda em “Gemini”)')
+          : tr('Como mostrar o uso desta conta (abre a ajuda em “Contas e uso”)'),
+    );
     this.updateTip(r, a, state, meters, now);
   }
 
   private updateTip(r: CardRefs, a: AccountInfo, state: CardState, meters: UsageMeter[], now: number): void {
     const codex = isCodex(a);
+    const gemini = isGemini(a);
+    const u = a.usage;
+
+    if (gemini) {
+      setText(r.tipTitle, `${a.name}${!/gemini/i.test(a.name) ? ' · Gemini' : ''}${a.plan ? tr(' · plano {0}', [a.plan]) : ''}`);
+      const rows: [string, string][] = [[tr('Ferramenta'), 'Gemini (Antigravity)']];
+      if (a.email) rows.push(['E-mail', a.email]);
+      if (a.organization) rows.push([tr('Organização'), a.organization]);
+      if (a.plan) rows.push([tr('Plano'), a.plan]);
+      rows.push([tr('Pasta'), a.configDir]);
+      rows.push([tr('Sessões abertas'), String(a.sessions)]);
+      if (u && hasWindows(a)) for (const m of meters) rows.push([m.row, m.view?.summary ?? '—']);
+      if (u?.geminiFiveHour) {
+        const g5 = u.geminiFiveHour;
+        rows.push([
+          tr('Últimas 5 h'),
+          tr('{0} tok ({1} entrada · {2} saída · {3})', [
+            formatTokens(g5.tokensIn + g5.tokensOut),
+            formatTokens(g5.tokensIn),
+            formatTokens(g5.tokensOut),
+            plural(g5.turns, tr('turno'), tr('turnos')),
+          ]),
+        ]);
+      }
+      if (u?.geminiSevenDay) {
+        const g7 = u.geminiSevenDay;
+        rows.push([
+          tr('Semana (7 dias)'),
+          tr('{0} tok ({1} entrada · {2} saída · {3})', [
+            formatTokens(g7.tokensIn + g7.tokensOut),
+            formatTokens(g7.tokensIn),
+            formatTokens(g7.tokensOut),
+            plural(g7.sessions, tr('sessão'), tr('sessões')),
+          ]),
+        ]);
+      }
+      if (u?.lastModel) rows.push([tr('Modelo recente'), prettyModel(u.lastModel)]);
+      if (u) {
+        rows.push([tr('Origem'), sourceLabel(u)]);
+        rows.push([tr('Atualizado'), relativeTime(u.fetchedAt, now)]);
+      }
+      syncRows(r.tipRows, rows);
+      const note =
+        state === 'empty'
+          ? tr('Ainda não há uso registrado nos transcripts locais do Antigravity/Gemini.')
+          : tr('Consumo de tokens e turnos consolidado ao vivo dos transcripts locais do Antigravity/Gemini.');
+      setText(r.tipNote, note);
+      setHidden(r.tipNote, false);
+      setHidden(r.tipSetup, true);
+      return;
+    }
+
     setText(r.tipTitle, `${a.name}${codex && !/codex/i.test(a.name) ? ' · Codex' : ''}${a.plan ? tr(' · plano {0}', [a.plan]) : ''}`);
     const rows: [string, string][] = [];
     if (codex) rows.push([tr('Ferramenta'), 'Codex']);
@@ -469,7 +632,6 @@ export class UsageCards {
     if (a.plan) rows.push([tr('Plano'), a.plan]);
     rows.push([tr('Pasta'), a.configDir]);
     rows.push([tr('Sessões abertas'), String(a.sessions)]);
-    const u = a.usage;
     if (u && hasWindows(a)) {
       for (const m of meters) rows.push([m.row, m.view?.summary ?? '—']);
       // Opus e Sonnet são janelas do Claude: no Codex não existem.

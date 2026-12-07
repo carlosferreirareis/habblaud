@@ -13,6 +13,7 @@ import {
   type TimedStatus,
   type WaitDayStats,
 } from '../../../shared/daystats';
+import type { Provider } from '../../../shared/types';
 import { formatInt, formatTokens, formatUSD } from './format';
 import { intlLocale, tr } from '../../../shared/i18n';
 
@@ -88,15 +89,36 @@ export interface Highlights {
   activity: string;
 }
 
+export type NoCostSource = boolean | 'codex' | 'gemini' | 'mixed';
+
 /**
- * `codex` = alguma conta do Codex trabalhou no dia: o custo é só o do Claude Code (o Codex não grava custo, só
- * tokens), e a dica diz isso.
+ * `noCost` = alguma conta do Codex e/ou Gemini trabalhou no dia: o custo é só o do Claude Code (eles não gravam
+ * custo, só tokens), e a dica diz isso.
  */
-export function highlights(stats: DayStats, clock: (t: number) => string, codex = false): Highlights {
+export function highlights(stats: DayStats, clock: (t: number) => string, noCost: NoCostSource = false): Highlights {
   const t = stats.totals;
   const c = t.counts;
   const top = stats.waits[0];
   const plural = (n: number, one: string, many: string) => `${formatInt(n)} ${n === 1 ? one : many}`;
+  const kind = noCost === true ? 'codex' : noCost || null;
+  const costHint =
+    c.costUSD > 0
+      ? kind === 'codex'
+        ? tr('Só do Claude Code: o Codex não grava custo, só tokens')
+        : kind === 'gemini'
+          ? tr('Só do Claude Code: o Gemini não grava custo, só tokens')
+          : kind === 'mixed'
+            ? tr('Só do Claude Code: Codex e Gemini não gravam custo, só tokens')
+            : tr('Custo calculado pelo próprio Claude Code')
+      : c.tokensIn + c.tokensOut > 0
+        ? kind === 'codex'
+          ? tr('O Codex não grava custo, só tokens')
+          : kind === 'gemini'
+            ? tr('O Gemini não grava custo, só tokens')
+            : kind === 'mixed'
+              ? tr('Codex e Gemini não gravam custo, só tokens')
+              : tr('Os transcripts não trouxeram o custo')
+        : tr('Nenhum gasto registrado');
   return {
     waiting: formatAgentTime(t.ms.waiting),
     waitingMs: t.ms.waiting,
@@ -109,16 +131,7 @@ export function highlights(stats: DayStats, clock: (t: number) => string, codex 
     tokens: formatTokens(c.tokensIn + c.tokensOut),
     tokensDetail: tr('{0} entrada · {1} saída', [formatTokens(c.tokensIn), formatTokens(c.tokensOut)]),
     cost: c.costUSD > 0 ? formatUSD(c.costUSD) : '—',
-    costHint:
-      c.costUSD > 0
-        ? codex
-          ? tr('Só do Claude Code: o Codex não grava custo, só tokens')
-          : tr('Custo calculado pelo próprio Claude Code')
-        : c.tokensIn + c.tokensOut > 0
-          ? codex
-            ? tr('O Codex não grava custo, só tokens')
-            : tr('Os transcripts não trouxeram o custo')
-          : tr('Nenhum gasto registrado'),
+    costHint,
     prompts: formatInt(c.prompts),
     activity: `${plural(c.toolCalls, tr('ferramenta'), tr('ferramentas'))} · ${plural(c.tasksDone, tr('tarefa concluída'), tr('tarefas concluídas'))}`,
   };
@@ -250,20 +263,25 @@ export interface AccountCard {
   waiting: string;
   sessions: string;
   tokens: string;
-  /** null = conta do Codex (ele não grava custo: o cartão mostra só os tokens). */
+  /** null = conta do Codex ou Gemini (eles não gravam custo em USD: o cartão mostra só os tokens). */
   cost: string | null;
   /** Conta do Codex (chip vazado). */
   codex: boolean;
+  /** Ferramenta da conta. */
+  provider: Provider;
 }
 
-/** `isCodex` diz quais contas são do Codex (o protocolo do dia não traz a ferramenta: vem do snapshot ou do id). */
-export function accountCards(accounts: readonly AccountDayStats[], isCodex: (id: string) => boolean = () => false): AccountCard[] {
+/** `providerFor` diz de qual ferramenta é a conta (aceita boolean por compatibilidade: true = 'codex'). */
+export function accountCards(accounts: readonly AccountDayStats[], providerFor: (id: string) => Provider | boolean = () => 'claude'): AccountCard[] {
   const work = accounts.reduce((n, a) => n + a.ms.working, 0);
   return accounts
     .filter((a) => totalMs(a.ms) > 0 || a.counts.tokensIn > 0)
     .map((a) => {
       const share = work > 0 ? Math.round((a.ms.working / work) * 100) : 0;
-      const codex = isCodex(a.id);
+      const raw = providerFor(a.id);
+      const provider: Provider = raw === true ? 'codex' : raw === false ? 'claude' : raw;
+      const codex = provider === 'codex';
+      const noCost = provider === 'codex' || provider === 'gemini';
       return {
         id: a.id,
         name: a.name,
@@ -275,8 +293,9 @@ export function accountCards(accounts: readonly AccountDayStats[], isCodex: (id:
         waiting: formatAgentTime(a.ms.waiting),
         sessions: `${formatInt(a.sessions)} ${a.sessions === 1 ? tr('sessão') : tr('sessões')}${a.subagents ? ` · ${formatInt(a.subagents)} sub` : ''}`,
         tokens: formatTokens(a.counts.tokensIn + a.counts.tokensOut),
-        cost: codex ? null : a.counts.costUSD > 0 ? formatUSD(a.counts.costUSD) : '—',
+        cost: noCost ? null : a.counts.costUSD > 0 ? formatUSD(a.counts.costUSD) : '—',
         codex,
+        provider,
       };
     });
 }

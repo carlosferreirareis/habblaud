@@ -27,26 +27,37 @@ const counts = (p: Partial<DayStats['totals']['counts']> = {}) => ({ prompts: 0,
 const totals = (p: Partial<RoomDayStats> = {}) => ({ ms: ms(), counts: counts(), sessions: 0, subagents: 0, waits: 0, longestWaitMs: 0, ...p });
 const clock = (t: number) => new Date(t).toISOString().slice(11, 16);
 
-describe('Meu dia com o Codex', () => {
+describe('Meu dia com o Codex e Gemini', () => {
   const acc = (id: string, p: Partial<AccountDayStats> = {}): AccountDayStats => ({ id, name: id, short: 'X', color: '#000', ...totals(), ...p });
 
-  it('custo só do Claude Code: a conta do Codex mostra tokens, sem custo', () => {
+  it('custo só do Claude Code: contas do Codex e Gemini mostram tokens, sem custo', () => {
     const cards = accountCards(
-      [acc('.claude', { ms: ms({ working: H }), counts: counts({ tokensIn: 10, costUSD: 1.5 }) }), acc('.codex', { ms: ms({ working: H }), counts: counts({ tokensIn: 2_000_000 }) })],
-      (id) => id === '.codex',
+      [
+        acc('.claude', { ms: ms({ working: H }), counts: counts({ tokensIn: 10, costUSD: 1.5 }) }),
+        acc('.codex', { ms: ms({ working: H }), counts: counts({ tokensIn: 2_000_000 }) }),
+        acc('.gemini', { short: 'G', ms: ms({ working: H }), counts: counts({ tokensIn: 500_000 }) }),
+      ],
+      (id) => (id === '.codex' ? 'codex' : id === '.gemini' ? 'gemini' : 'claude'),
     );
-    expect(cards.map((c) => [c.id, c.codex, c.cost, c.tokens])).toEqual([
-      ['.claude', false, 'US$ 1,50', '10'],
-      ['.codex', true, null, '2 M'],
+    expect(cards.map((c) => [c.id, c.provider, c.codex, c.cost, c.tokens])).toEqual([
+      ['.claude', 'claude', false, 'US$ 1,50', '10'],
+      ['.codex', 'codex', true, null, '2 M'],
+      ['.gemini', 'gemini', false, null, '500 k'],
     ]);
-    // Sem a função, ninguém é do Codex (como antes).
+    // Compatibilidade com assinatura booleana.
+    expect(accountCards([acc('.codex', { ms: ms({ working: H }) })], (id) => id === '.codex')[0]).toMatchObject({ codex: true, provider: 'codex', cost: null });
+    // Sem a função, ninguém é do Codex/Gemini (como antes).
     expect(accountCards([acc('.codex', { ms: ms({ working: H }) })])[0]).toMatchObject({ codex: false, cost: '—' });
   });
 
-  it('dica do custo diz que o Codex não grava custo', () => {
+  it('dica do custo diz que Codex e/ou Gemini não gravam custo', () => {
     const day = (c: Partial<DayStats['totals']['counts']>) => ({ totals: { ...totals(), counts: counts(c), waitWallMs: 0 }, waits: [] }) as unknown as DayStats;
     expect(highlights(day({ tokensIn: 5, costUSD: 2 }), clock, true).costHint).toBe('Só do Claude Code: o Codex não grava custo, só tokens');
     expect(highlights(day({ tokensIn: 5 }), clock, true).costHint).toBe('O Codex não grava custo, só tokens');
+    expect(highlights(day({ tokensIn: 5, costUSD: 2 }), clock, 'gemini').costHint).toBe('Só do Claude Code: o Gemini não grava custo, só tokens');
+    expect(highlights(day({ tokensIn: 5 }), clock, 'gemini').costHint).toBe('O Gemini não grava custo, só tokens');
+    expect(highlights(day({ tokensIn: 5, costUSD: 2 }), clock, 'mixed').costHint).toBe('Só do Claude Code: Codex e Gemini não gravam custo, só tokens');
+    expect(highlights(day({ tokensIn: 5 }), clock, 'mixed').costHint).toBe('Codex e Gemini não gravam custo, só tokens');
     expect(highlights(day({ tokensIn: 5, costUSD: 2 }), clock).costHint).toBe('Custo calculado pelo próprio Claude Code');
   });
 });

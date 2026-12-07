@@ -10,21 +10,24 @@ function session(p: Partial<RecentSession> & Pick<RecentSession, 'sessionId' | '
   return { account: '.claude', projectDir: '-p', size: 1_000, open: false, ...p };
 }
 
-describe('sessões do Codex no histórico', () => {
-  it('parseRecentSessions guarda o provider só quando é o Codex; a busca acha "codex"', () => {
+describe('sessões do Codex e Gemini no histórico', () => {
+  it('parseRecentSessions guarda o provider quando é Codex ou Gemini; a busca acha "codex" e "gemini"', () => {
     const list = parseRecentSessions({
       sessions: [
+        { account: '.gemini', provider: 'gemini', sessionId: 'g', projectDir: '/p', lastAt: 3, size: 1, open: false },
         { account: '.codex', provider: 'codex', sessionId: 'x', projectDir: '/p', lastAt: 2, size: 1, open: false },
         { account: '.claude', provider: 'claude', sessionId: 'c', projectDir: '-p', lastAt: 1, size: 1, open: false },
         { account: '.claude', provider: 'outro', sessionId: 'd', projectDir: '-p', lastAt: 0, size: 1, open: false },
       ],
     });
     expect(list.map((s) => [s.sessionId, s.provider])).toEqual([
+      ['g', 'gemini'],
       ['x', 'codex'],
       ['c', undefined],
       ['d', undefined],
     ]);
     expect(filterSessions(list, 'codex').map((s) => s.sessionId)).toEqual(['x']);
+    expect(filterSessions(list, 'gemini').map((s) => s.sessionId)).toEqual(['g']);
   });
 });
 

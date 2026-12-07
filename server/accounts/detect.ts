@@ -256,7 +256,7 @@ function scanClaudeDirs(env: NodeJS.ProcessEnv, home: string): { dirs: string[];
 
 const ALIAS_RE = /^\s*alias\s+([A-Za-z0-9_][A-Za-z0-9_.-]*)=(?:'([^']*)'|"((?:[^"\\]|\\.)*)")\s*(?:#.*)?$/;
 /** O que identifica o alias de cada ferramenta: o comando invocado e a variável com a pasta da conta. */
-const ALIAS_TOOLS: Record<'claude' | 'codex' | 'grok', { invokes: RegExp; dir: RegExp }> = {
+const ALIAS_TOOLS: Partial<Record<Provider, { invokes: RegExp; dir: RegExp }>> = {
   claude: {
     invokes: /(?:^|[\s;&|(])(?:[\w.~/-]*\/)?claude(?=$|[\s;&|)])/,
     dir: /\bCLAUDE_CONFIG_DIR=(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/,
@@ -276,8 +276,9 @@ const ALIAS_TOOLS: Record<'claude' | 'codex' | 'grok', { invokes: RegExp; dir: R
  * (CLAUDE_CONFIG_DIR, CODEX_HOME ou GROK_HOME). Considera SOMENTE linhas `alias NOME='...'` (ou com aspas duplas);
  * qualquer outra linha é ignorada.
  */
-export function parseToolAliases(text: string, home: string, tool: 'claude' | 'codex' | 'grok'): ClaudeAlias[] {
-  const { invokes, dir: dirRe } = ALIAS_TOOLS[tool];
+export function parseToolAliases(text: string, home: string, tool: Provider): ClaudeAlias[] {
+  const spec = ALIAS_TOOLS[tool]; if (!spec) return [];
+  const { invokes, dir: dirRe } = spec;
   const out: ClaudeAlias[] = [];
   for (const line of text.split(/\r?\n/)) {
     const m = ALIAS_RE.exec(line);

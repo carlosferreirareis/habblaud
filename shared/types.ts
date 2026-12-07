@@ -14,13 +14,14 @@ export type AgentKind = 'main' | 'sub';
  * `provider` é opcional e AUSENTE quer dizer 'claude' (tudo o que existia antes do Codex continua igual).
  * - claude: Claude Code;
  * - codex: OpenAI Codex (CLI `codex` e o app desktop, que gravam no mesmo CODEX_HOME);
+ * - gemini: Google Gemini / Antigravity (sessões e transcripts locais; fonte em sources/gemini/);
  * - opencode: OpenCode (servidor `opencode serve`, API v2; fonte em sources/opencode/);
  * - grok: Grok Build, a CLI `grok` (pasta ~/.grok / GROK_HOME; fonte em sources/grok/). O editor e os cloud agents
  *   não entram por aqui;
  * - external: agente de uma ferramenta sem suporte próprio, que entra mandando eventos para
  *   POST /api/external/events (server/sources/external/source.ts). Uma conta por ferramenta: o nome dela é o da conta.
  */
-export type Provider = 'claude' | 'codex' | 'opencode' | 'grok' | 'external';
+export type Provider = 'claude' | 'codex' | 'gemini' | 'opencode' | 'grok' | 'external';
 
 /**
  * Estado de alto nível de um agente — é o que dirige o comportamento do personagem.
@@ -327,6 +328,18 @@ export interface UsageWindowInfo {
   resetsAt?: number;
 }
 
+/** Resumo de uso de tokens e sessões em uma janela móvel do Gemini (calculado dos transcripts locais). */
+export interface GeminiWindowStats {
+  tokensIn: number;
+  tokensOut: number;
+  sessions: number;
+  turns: number;
+  /** Teto de referência (tokens) para exibir barra de progresso; opcional. */
+  limitTokens?: number;
+  /** Quando a janela móvel começa a recarregar (evento mais antigo da janela + 5h ou 7d, epoch ms). */
+  resetsAt?: number;
+}
+
 export interface AccountUsage {
   /** Sessão de 5 horas. */
   fiveHour?: UsageWindow;
@@ -334,14 +347,21 @@ export interface AccountUsage {
   sevenDay?: UsageWindow;
   sevenDayOpus?: UsageWindow;
   sevenDaySonnet?: UsageWindow;
+  /** Resumo de tokens/sessões das últimas 5 horas (Gemini). */
+  geminiFiveHour?: GeminiWindowStats;
+  /** Resumo de tokens/sessões dos últimos 7 dias (Gemini). */
+  geminiSevenDay?: GeminiWindowStats;
+  /** Último modelo visto nos transcripts da conta (ex.: Gemini). */
+  lastModel?: string;
   /**
    * Origem dos números (todas são arquivos locais gravados pela própria ferramenta):
    * - 'statusline': capturado ao vivo e gravado em ~/.habblaud/usage/<conta>.json pelo mod do Habblaud
    *   (mod/habblaud, recomendado) ou pelo scripts/statusline-tap.mjs (campo rate_limits do statusline);
    * - 'cache': `cachedUsageUtilization` gravado pelo próprio Claude Code (atualiza quando alguém roda /usage);
-   * - 'codex': `rate_limits` dos arquivos de sessão do Codex (só se renovam enquanto alguma sessão roda).
+   * - 'codex': `rate_limits` dos arquivos de sessão do Codex (só se renovam enquanto alguma sessão roda);
+   * - 'gemini': consumo consolidado dos transcripts locais do Gemini / Antigravity.
    */
-  source: 'cache' | 'statusline' | 'codex';
+  source: 'cache' | 'statusline' | 'codex' | 'gemini';
   /** Quem gravou o arquivo ao vivo ('statusline'): o mod do Habblaud no Claude Code ou o tap de statusline. */
   via?: 'mod' | 'tap';
   /**

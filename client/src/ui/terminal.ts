@@ -80,7 +80,7 @@ const STICK_PX = 32;
 const ES_CLOSED = 2;
 /** Quadros do spinner do Claude Code (vai e volta). */
 const SPINNER = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢'];
-/** Codex: um spinner neutro (pontos girando), com o mesmo número de quadros. */
+/** Codex e Gemini: um spinner neutro (pontos girando), com o mesmo número de quadros. */
 const CODEX_SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const SPINNER_MS = 120;
 /** "⏺" com seletor de variação de texto: nunca vira emoji colorido (a cor vem do CSS). */
@@ -356,12 +356,12 @@ export function entryTimeTitle(at: number, now: number): string {
 
 /** Quadros do spinner do rodapé de cada ferramenta. */
 export function spinnerFrames(provider: Provider): readonly string[] {
-  return provider === 'codex' ? CODEX_SPINNER : SPINNER;
+  return provider === 'claude' ? SPINNER : CODEX_SPINNER;
 }
 
 /** Símbolo parado do rodapé (sem animação, ou fora do "trabalhando"). */
 export function footerGlyph(kind: TerminalFooterKind, provider: Provider): string {
-  if (kind === 'working') return provider === 'codex' ? '•' : '✻';
+  if (kind === 'working') return provider === 'claude' ? '✻' : '•';
   return { waiting: '✋', shell: '⏳', idle: '○', ended: '■' }[kind];
 }
 
@@ -409,7 +409,9 @@ export function terminalFooter(agent: AgentInfo | undefined, agents: readonly Ag
       const hint =
         agent.provider === 'codex'
           ? tr('{0} · responda no Codex: este pedido não chegou ao Habblaud ou passou do tempo de espera', [text])
-          : tr('{0} · responda no Claude Code: este pedido não chegou ao Habblaud ou passou do tempo de espera', [text]);
+          : agent.provider === 'gemini'
+            ? tr('{0} · responda no Antigravity/Gemini: este pedido não chegou ao Habblaud ou passou do tempo de espera', [text])
+            : tr('{0} · responda no Claude Code: este pedido não chegou ao Habblaud ou passou do tempo de espera', [text]);
       return { kind: 'waiting', text: hint, since: agent.statusSince };
     }
     default:
@@ -663,9 +665,9 @@ export class TerminalPanel implements UiComponent, TerminalControl {
   private kindEl: HTMLElement;
   private accEl: HTMLElement;
   private nameEl: HTMLElement;
-  /** Selo "Codex" (sessão do Codex). */
+  /** Selo "Codex" ou "Gemini". */
   private provEl: HTMLElement;
-  /** Quadros do spinner da sessão aberta (Claude Code ou Codex). */
+  /** Quadros do spinner da sessão aberta (Claude Code, Codex ou Gemini). */
   private frames: readonly string[] = SPINNER;
   private roleEl: HTMLElement;
   private roomEl: HTMLElement;

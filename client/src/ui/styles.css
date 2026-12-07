@@ -11764,3 +11764,53 @@ html.is-replay #world {
   width: 10px;
   height: 10px;
 }
+
+/* Conta do Gemini (Antigravity): chip escuro com borda dupla e brilho sutil na cor da conta. */
+.ui-acc-chip[data-provider='gemini'] {
+  background: color-mix(in srgb, var(--acc) 18%, #141824);
+  color: var(--acc);
+  box-shadow:
+    inset 0 0 0 1.5px var(--acc),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.ui-acc-chip--lg[data-provider='gemini'] {
+  box-shadow:
+    inset 0 0 0 2px var(--acc),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* Cartão de uso do Gemini (barras segmentadas 5h/Semana + total de tokens reais dos modelos Gemini). */
+.ui-usage-card__gstats {
+  display: grid;
+  grid-template-columns: 38px minmax(16px, 1fr) 32px auto;
+  column-gap: 6px;
+  row-gap: 1px;
+}
+
+.ui-usage-card__gstats[hidden] {
+  display: none;
+}
+
+.ui-usage-card__gstats.is-dim .ui-meter {
+  --lv: #a3abbd;
+}
+
+.ui-usage-card__gstats.is-dim .ui-meter__fill {
+  filter: none;
+  background: repeating-linear-gradient(90deg, rgba(163, 171, 189, 0.55) 0 4px, transparent 4px 5px);
+}
+
+.ui-gstat__tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.ui-gstat__val {
+  color: var(--ui-muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

@@ -19,6 +19,7 @@ import {
   enterSends,
   fileBadge,
   fileOptions,
+  GEMINI_TIMEOUT_ERROR,
   isSettled,
   mentionQuery,
   splitPath,
@@ -123,6 +124,13 @@ describe('caixa de mensagem (peças puras)', () => {
     expect(composerMode(codex(), { ...ON, enabled: false })).toEqual({ kind: 'off', text: 'Para responder, use o Codex' });
     expect(composerMode(codex({ kind: 'sub', parentId: 'acc:1' }), ON).kind).toBe('off');
     expect(composerMode(codex({ status: 'offline' }), ON)).toEqual({ kind: 'off', text: 'Sessão encerrada' });
+  });
+
+  it('Gemini: sem canMessage, retorna off sem sugerir mod do Claude Code', () => {
+    const gemini = (over: Partial<AgentInfo> = {}) => agent({ provider: 'gemini', ...over });
+    expect(composerMode(gemini({ canMessage: undefined }), ON)).toEqual({ kind: 'off', text: 'Para responder, use o Antigravity/Gemini' });
+    expect(composerMode(gemini(), { ...ON, enabled: false })).toEqual({ kind: 'off', text: 'Para responder, use o Antigravity/Gemini' });
+    expect(timeoutError('gemini')).toBe(GEMINI_TIMEOUT_ERROR);
   });
 
   it('Codex: "Entregue" é a fila da sessão; dica e prazo falam do Codex', () => {

@@ -1,10 +1,10 @@
-// Ajuda ("?"): legenda de status e ícones, controles, o que o escritório mostra, contas e uso, e o Codex.
-import type { AgentStatus } from '../../../shared/types';
+// Ajuda ("?"): legenda de status e ícones, controles, o que o escritório mostra, contas e uso, Codex e Gemini.
+import type { AgentStatus, Provider } from '../../../shared/types';
 import type { HelpSection } from './context';
 import { h, iconButton, prefersReducedMotion } from './dom';
 import { ICONS } from './icons';
 import { SHELL_STAGES, STATUS_LABEL } from './model';
-import { CODEX_LIVE_HINT } from './provider';
+import { CODEX_LIVE_HINT, GEMINI_LIVE_HINT } from './provider';
 import { createUsageSetup, richText } from './usage';
 import { createAccountChip, updateAccountChip } from './widgets';
 import { tr } from '../../../shared/i18n';
@@ -69,6 +69,16 @@ const CODEX_HELP: string[] = [
   tr('Meu dia: o Codex conta tokens, mas não grava custo.'),
 ];
 
+/** O Gemini (Google Antigravity) no escritório. */
+const GEMINI_HELP: string[] = [
+  tr('Cada projeto aberto no Gemini (Antigravity) vira uma sala (dividida com Claude Code e Codex na mesma pasta).'),
+  tr('Os agentes do Gemini têm o chip escuro com moldura dupla `[G]` na cor da conta e o selo GEMINI na etiqueta, nos detalhes e no terminal.'),
+  tr('Uso no topo: mostra o consumo ao vivo de tokens, sessões e turnos das últimas 5 horas e dos últimos 7 dias, consolidado dos transcripts locais do Antigravity/Gemini.'),
+  tr('Terminal: “Abrir terminal” e o histórico mostram a conversa da sessão do Gemini ao vivo.'),
+  GEMINI_LIVE_HINT,
+  tr('Meu dia: o Gemini conta tokens, mas não grava custo em dólar.'),
+];
+
 /** O fim da espera (o servidor marca com uma atividade ✅ ou ❌). */
 const SHELL_END_HELP: [string, string][] = [
   ['🎉', tr('Terminou bem: levanta, comemora com confete e uma estrela.')],
@@ -76,7 +86,7 @@ const SHELL_END_HELP: [string, string][] = [
 ];
 
 const INTRO =
-  tr('Cada projeto aberto no Claude Code ou no Codex vira uma sala (os dois no mesmo projeto dividem a sala), e cada sessão aberta é um personagem com nome próprio. ') +
+  tr('Cada projeto aberto no Claude Code, no Codex ou no Gemini (Antigravity) vira uma sala (todos no mesmo projeto dividem a sala), e cada sessão aberta é um personagem com nome próprio. ') +
   tr('Subagentes chegam como colegas novos, trabalham na mesma sala e vão embora quando terminam. ') +
   tr('Quando a última sessão de uma sala é fechada, quem sai apaga a luz e a sala é desmontada.');
 
@@ -145,7 +155,7 @@ export class HelpDialog {
             h('li', { text: tr('Clique em um personagem ou sala para ver os detalhes; duplo clique aproxima a câmera.') }),
             h('li', { text: tr('Passe o mouse sobre um personagem para ver o que ele está fazendo.') }),
             h('li', {
-              text: tr('Nos detalhes de um agente, “Abrir terminal” mostra a conversa da sessão como no Claude Code (ou no Codex), ao vivo (precisa do acesso local, bind 127.0.0.1).'),
+              text: tr('Nos detalhes de um agente, “Abrir terminal” mostra a conversa da sessão como no Claude Code, no Codex ou no Gemini, ao vivo (precisa do acesso local, bind 127.0.0.1).'),
             }),
             h('li', {
               text: tr('Com o plugin habblaud-mensagens (npm run mod:install), dá para mandar mensagens ao agente principal pelos detalhes dele ou pela caixa no rodapé do terminal: o texto entra na sessão como se você o tivesse digitado. Enter manda, Shift+Enter quebra a linha.'),
@@ -164,6 +174,7 @@ export class HelpDialog {
         ),
         this.usageSection(),
         this.codexSection(),
+        this.geminiSection(),
       ),
     );
     // Clique no fundo (fora do conteúdo) fecha.
@@ -250,8 +261,17 @@ export class HelpDialog {
       h(
         'ul',
         { class: 'ui-help__list' },
-        h('li', { text: tr('O chip colorido com a letra (C, D…) mostra de qual conta do Claude Code é cada agente: cada atalho de terminal usa uma pasta de configuração diferente.') }),
-        h('li', {}, accountSample('C', '#f08a3c'), tr(' Conta do Claude Code · '), accountSample('X', '#a77bf3', true), tr(' Conta do Codex (chip vazado, com o selo CODEX onde há espaço).')),
+        h('li', { text: tr('O chip colorido com a letra (C, D…) mostra de qual conta é cada agente: cada ferramenta tem um formato próprio.') }),
+        h(
+          'li',
+          {},
+          accountSample('C', '#f08a3c'),
+          tr(' Claude Code · '),
+          accountSample('X', '#a77bf3', 'codex'),
+          tr(' Codex · '),
+          accountSample('G', '#7cc8ff', 'gemini'),
+          tr(' Gemini (Antigravity).'),
+        ),
         h('li', {
           text: tr('No topo, cada conta mostra o uso das janelas do plano. O ↻ indica quando cada limite reinicia (contagem regressiva se faltar menos de um dia). Verde abaixo de 50%, âmbar até 80% e vermelho a partir daí.'),
         }),
@@ -276,15 +296,28 @@ export class HelpDialog {
     return el;
   }
 
+  /** O Gemini (Antigravity) no escritório (o "Como funciona" do cartão de uso de uma conta do Gemini abre aqui). */
+  private geminiSection(): HTMLElement {
+    const el = h(
+      'section',
+      { class: 'ui-help__usage', attrs: { 'aria-labelledby': 'ui-help-gemini' } },
+      h('h3', { text: 'Gemini (Antigravity)', tabIndex: -1, attrs: { id: 'ui-help-gemini' } }),
+      h('ul', { class: 'ui-help__list' }, ...GEMINI_HELP.map((text) => h('li', {}, ...richText(text)))),
+    );
+    this.sections.set('gemini', el);
+    return el;
+  }
+
   get isOpen(): boolean {
     return this.el.open;
   }
 }
 
 /** Um chip de conta de exemplo (legenda). */
-function accountSample(short: string, color: string, codex = false): HTMLElement {
+function accountSample(short: string, color: string, provider: Provider = 'claude'): HTMLElement {
   const chip = createAccountChip('sm');
-  updateAccountChip(chip, { id: short, short, name: codex ? 'Codex' : tr('Conta {0}', [short]), color, configDir: '', sessions: 0, usageStatus: 'disabled', ...(codex ? { provider: 'codex' as const } : {}) });
+  const name = provider === 'codex' ? 'Codex' : provider === 'gemini' ? 'Gemini' : tr('Conta {0}', [short]);
+  updateAccountChip(chip, { id: short, short, name, color, configDir: '', sessions: 0, usageStatus: 'disabled', ...(provider !== 'claude' ? { provider } : {}) });
   chip.setAttribute('aria-hidden', 'true');
   return chip;
 }

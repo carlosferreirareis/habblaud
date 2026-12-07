@@ -149,7 +149,7 @@ describe('textos', () => {
   it('normalizeSearch remove acentos e caixa', () => {
     expect(normalizeSearch('  João Ávila ')).toBe('joao avila');
   });
-  it('prettyModel reconhece os formatos de id', () => {
+  it('prettyModel reconhece os formatos de id (Claude, Codex e Gemini/Antigravity)', () => {
     expect(prettyModel('claude-opus-5-5')).toBe('Opus 5.5');
     expect(prettyModel('claude-sonnet-4-5-20250929')).toBe('Sonnet 4.5');
     expect(prettyModel('claude-opus-4-20250514')).toBe('Opus 4');
@@ -161,6 +161,17 @@ describe('textos', () => {
     expect(prettyModel('gpt-5-codex')).toBe('GPT-5 Codex');
     expect(prettyModel('gpt-5')).toBe('GPT-5');
     expect(prettyModel('gpt-4o')).toBe('GPT-4o');
+    // Gemini / Antigravity.
+    expect(prettyModel('gemini-4-carbon-medium')).toBe('Gemini 4 Carbon (Medium)');
+    expect(prettyModel('gemini-4-carbon-xhigh')).toBe('Gemini 4 Carbon (XHigh)');
+    expect(prettyModel('gemini-4-carbon-high')).toBe('Gemini 4 Carbon (High)');
+    expect(prettyModel('gemini-4-carbon-low')).toBe('Gemini 4 Carbon (Low)');
+    expect(prettyModel('gemini-2.5-pro')).toBe('Gemini 2.5 Pro');
+    expect(prettyModel('gemini-2.5-flash-lite')).toBe('Gemini 2.5 Flash Lite');
+    expect(prettyModel('gemini-pro-orchestrator')).toBe('Orchestrator (Carbon)');
+    expect(prettyModel('gemini-pro-orchestrator-neon')).toBe('Orchestrator (Neon)');
+    expect(prettyModel('gemini-pro-orchestrator-argon')).toBe('Orchestrator (Argon)');
+    expect(prettyModel('gemini-exp')).toBe('gemini-exp');
     expect(prettyModel(undefined)).toBe('—');
   });
   it('permissionLabel traduz modos conhecidos', () => {

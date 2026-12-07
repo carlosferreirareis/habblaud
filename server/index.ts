@@ -44,6 +44,10 @@ import { ClaudeWatcher } from './sources/watcher';
 import { discoverCodexDirs } from './sources/codex/accounts';
 import { CodexHistory } from './sources/codex/history';
 import { CodexSource } from './sources/codex/source';
+import { discoverGeminiDirs } from './sources/gemini/accounts';
+import { GeminiHistory } from './sources/gemini/history';
+import { GeminiSource } from './sources/gemini/source';
+import type { GeminiLive } from './sources/gemini/live';
 import { discoverGrokDirs } from './sources/grok/accounts';
 import { GrokSource } from './sources/grok/source';
 import { OpenCodeSource } from './sources/opencode/source';
@@ -190,6 +194,10 @@ if (codex && !codexHookKey) {
       : tr('Codex: não consegui ler nem criar {0} (precisa ter 32 bytes; apague para recriar); as chamadas do hook do Codex só valem pelo loopback.', [join(config.home, '.habblaud', HOOK_KEY_FILE)]),
   );
 }
+const geminiDirs = config.gemini ? discoverGeminiDirs(process.env, config.home) : [];
+const gemini = geminiDirs.length ? new GeminiSource({ accounts, office, dirs: geminiDirs, env: process.env, home: config.home }) : undefined;
+if (gemini) agents.add(gemini);
+const geminiLive: GeminiLive | undefined = gemini;
 late.office = office;
 late.agents = agents;
 // Página que pode responder pelo escritório: Host local na porta local; na remota, só com permissions liberado.
@@ -244,6 +252,7 @@ const terminals = config.terminal
 const history = config.terminal
   ? new HistorySet([new SessionHistory({ accounts: () => accounts.entries(), openAgentOf: (acc, sid) => openMainAgent(office.list(), acc, sid) })])
   : undefined;
+if (history && gemini) history.add(new GeminiHistory({ accounts: () => accounts.entriesOf('gemini'), openAgentOf: (acc, sid) => openMainAgent(office.list(), acc, sid) }));
 if (history && codex) history.add(new CodexHistory({ accounts: () => accounts.entriesOf('codex'), openAgentOf: (acc, sid) => openMainAgent(office.list(), acc, sid) }));
 // Último estado do agente de cada sessão: entregas de quem já saiu do escritório (sem agentId) mantêm nome e avatar.
 // shortcut: só em memória, some ao reiniciar o servidor; persistir se isso incomodar.
@@ -503,6 +512,7 @@ const api = createApiHandler({
   },
   externalLive: external,
   codexHookKey,
+  geminiLive,
   stats,
   updates,
   remote: config.remote ? { is: isRemoteRequest, allows: (f) => config.remote!.allow.has(f) } : undefined,

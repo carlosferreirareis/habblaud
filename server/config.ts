@@ -70,6 +70,8 @@ export interface ServerConfig {
    * codexAppServerOffReason).
    */
   codexAppServer: boolean;
+  /** Observa as sessões do Gemini / Antigravity (sources/gemini/); HABBLAUD_GEMINI=0 desliga. */
+  gemini: boolean;
   /** Segunda porta, com login, para o celular na rede local (http/remote.ts); ausente = desligada. */
   remote?: RemoteConfig;
   /** Por que o acesso remoto ficou desligado quando as variáveis estão incompletas. */
@@ -337,6 +339,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
     external: !env.HABBLAUD_EXTERNAL?.trim() || isTruthy(env.HABBLAUD_EXTERNAL),
     externalTtlMin: externalTtlOf(env.HABBLAUD_EXTERNAL_TTL),
     codexAppServer: codexAppServerOffReason(env, host, inDocker) === undefined,
+    gemini: !env.HABBLAUD_GEMINI?.trim() || isTruthy(env.HABBLAUD_GEMINI),
     remote: remote.config,
     remoteWarning: remote.warning,
     world: parseWorldConfig(env, argv),

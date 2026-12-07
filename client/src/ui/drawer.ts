@@ -1,6 +1,7 @@
 // Gaveta de detalhes (direita): agente ou sala selecionados. "Dispensar" tira o personagem do escritório desta
 // página até a sessão fazer algo novo (ui/dismiss.ts). Agente do Codex: selo "Codex", textos dele (onde
 // responder, o terminal, a aprovação no lugar do modo de permissão, sem custo) e a dica dos hooks do Codex.
+// Agente do Gemini: selo "Gemini", textos do Antigravity/Gemini (alerta, terminal) e oculta permissão quando ausente.
 import type { Activity, AgentInfo, FeedItem, RecentSession, RoomInfo, ShellJob, TaskItem } from '../../../shared/types';
 import { roomTheme } from '../art';
 import { createAvatarPlaceholder, updateAvatar } from './avatar';
@@ -551,6 +552,7 @@ class AgentView {
     const room = this.ctx.store.room(a.roomId);
     const provider = providerOf(a);
     const codex = provider === 'codex';
+    const gemini = provider === 'gemini';
 
     updateAvatar(this.avatar, a, 'lg');
     setStyleVar(this.avatar, '--acc', account?.color ?? '#8b98b3');
@@ -564,8 +566,8 @@ class AgentView {
     updateAccountChip(this.accChip, account, a.account, a.provider);
     setText(this.accName, account?.name ?? a.account);
     updateProviderTag(this.accProv, provider, account?.name ?? '');
-    // E-mail (Claude Code) ou, no Codex (sem e-mail), o plano.
-    const accSub = account?.email ?? (codex && account?.plan ? tr('plano {0}', [account.plan]) : '');
+    // E-mail (Claude Code / Gemini) ou, sem e-mail, o plano (Codex / Gemini).
+    const accSub = account?.email ?? ((codex || gemini) && account?.plan ? tr('plano {0}', [account.plan]) : '');
     setText(this.accEmail, accSub);
     setHidden(this.accEmail, !accSub);
     setText(this.roomName, room?.name ?? a.roomId);
@@ -595,17 +597,19 @@ class AgentView {
     setHidden(this.alert, !waiting || this.perm.visible);
     if (waiting) {
       const accName = account?.name ?? a.account;
-      // Codex: "Vá ao Codex (Conta X)"; sem repetir quando a conta já se chama "Codex".
-      const where = codex ? tr('ao Codex{0}', [/codex/i.test(accName) ? '' : ` (${accName})`]) : tr('ao terminal da {0}', [accName]);
+      const where = codex
+        ? tr('ao Codex{0}', [/codex/i.test(accName) ? '' : ` (${accName})`])
+        : gemini
+          ? tr('ao Antigravity/Gemini{0}', [/gemini/i.test(accName) ? '' : ` (${accName})`])
+          : tr('ao terminal da {0}', [accName]);
       setText(this.alertText, tr('Vá {0} em {1} para responder{2}', [where, room?.name ?? tr('seu projeto'), a.waitingFor ? `: ${a.waitingFor}` : '.']));
     }
-    // Perguntas do AskUserQuestion (só leitura): o Codex não pergunta pelo escritório.
-    const asking = waiting && !codex && a.activity?.kind === 'ask' ? a.activity : undefined;
+    // Perguntas do AskUserQuestion (só leitura): Codex e Gemini não perguntam pelo escritório.
+    const asking = waiting && !codex && !gemini && a.activity?.kind === 'ask' ? a.activity : undefined;
     this.renderQuestions(asking);
-    // Sem o pedido no escritório: dá para responder por aqui com o plugin (só com a trava local, como o cartão). O Codex
-    // não responde perguntas pelo escritório.
+    // Sem o pedido no escritório: dá para responder por aqui com o plugin (só com a trava local, como o cartão).
     const answerable =
-      !codex && !!asking?.questions?.length && !this.perm.visible && !this.ctx.store.mock && !!this.ctx.store.snapshot?.meta.terminal && access().permissions;
+      !codex && !gemini && !!asking?.questions?.length && !this.perm.visible && !this.ctx.store.mock && !!this.ctx.store.snapshot?.meta.terminal && access().permissions;
     // Perguntas de mais para o escritório mostrar: responder por aqui não dá, e a página di-lo em vez de sugerir um
     // plugin que já está instalado. O hook só responde quando TODAS as perguntas têm resposta.
     //
@@ -761,7 +765,7 @@ class AgentView {
             ? tr('O agente já saiu do escritório.')
             : kind === 'ao vivo'
               ? tr('Ver a conversa desta sessão como no {0}, ao vivo{1} (T)', [
-                  provider === 'codex' ? 'Codex' : tr('terminal do Claude Code'),
+                  provider === 'codex' ? 'Codex' : provider === 'gemini' ? 'Gemini' : tr('terminal do Claude Code'),
                   this.pty.enabled && ptyControllable(this.last) ? tr('; "Assumir daqui" continua nela aqui') : '',
                 ])
               : kind === 'interativo'
@@ -777,7 +781,9 @@ class AgentView {
     st.set('tokensIn', formatTokens(s.tokensIn));
     st.set('tokensOut', formatTokens(s.tokensOut));
     st.set('cost', s.costUSD !== undefined ? formatUSD(s.costUSD) : null);
-    const codex = providerOf(a) === 'codex';
+    const prov = providerOf(a);
+    const codex = prov === 'codex';
+    const gemini = prov === 'gemini';
     const hasLines = s.linesAdded !== undefined || s.linesRemoved !== undefined;
     st.show('lines', hasLines);
     setText(this.linesPlus, `+${formatInt(s.linesAdded ?? 0)}`);
@@ -787,8 +793,22 @@ class AgentView {
     st.set('model', prettyModel(a.model));
     st.set('branch', a.gitBranch ?? null);
     // Codex: a política de aprovação (quando o servidor a manda) no lugar do modo de permissão do Claude Code.
+    // Gemini: oculto quando não há permissionMode.
     st.label('perm', codex ? tr('Aprovações') : tr('Permissões'));
-    st.set('perm', a.kind !== 'main' ? null : codex ? (a.permissionMode ? codexApprovalLabel(a.permissionMode) : null) : permissionLabel(a.permissionMode));
+    st.set(
+      'perm',
+      a.kind !== 'main'
+        ? null
+        : codex
+          ? a.permissionMode
+            ? codexApprovalLabel(a.permissionMode)
+            : null
+          : gemini
+            ? a.permissionMode
+              ? permissionLabel(a.permissionMode)
+              : null
+            : permissionLabel(a.permissionMode),
+    );
 
     updateFavStar(this.favStar, favoriteSessionOf(this.ctx, a));
     setText(this.sessionValue, a.sessionId);
@@ -892,7 +912,7 @@ class RoomView {
       update: (el, id) => {
         const acc = ctx.account(id);
         updateAccountChip(el.firstElementChild as HTMLElement, acc, id);
-        // "Conta C · dev@x.com"; no Codex, "Codex · plano Team".
+        // "Conta C · dev@x.com"; no Codex, "Codex · plano Team"; no Gemini, "Gemini · eu@gmail.com".
         setText(el.lastElementChild!, accountChipLabel(acc, id, accountProvider(acc, id)).replace(/ \((.+)\)$/, ' · $1'));
       },
     });
@@ -945,7 +965,7 @@ class RoomView {
   private newSession(): void {
     const r = this.last;
     if (!r) return;
-    // Só conta do Claude Code (nem Codex nem demo); sem nenhuma na sala, o servidor usa a padrão.
+    // Só conta do Claude Code (nem Codex, nem Gemini, nem demo); sem nenhuma na sala, o servidor usa a padrão.
     const account = (this.ctx.store.snapshot?.agents ?? []).find((a) => a.roomId === r.id && ptyControllable(a))?.account;
     setHidden(this.newMsg, true);
     this.pty.newSession(r.path, account).catch((err: Error) => {

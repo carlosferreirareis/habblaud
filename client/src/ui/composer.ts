@@ -51,6 +51,7 @@ import { DictationButton, dictationAvailable, insertDictation } from './dictatio
 import { h, iconButton, setAttr, setHidden, setText, setTitle } from './dom';
 import { ICONS } from './icons';
 import { fileToBase64, formatBytes } from './spawn';
+import { providerOf } from './provider';
 import { access } from '../net/access';
 import { tr } from '../../../shared/i18n';
 
@@ -218,7 +219,7 @@ export class MessageComposer {
     this.mode = mode;
     const ready = mode.kind === 'ready';
     const term = this.variant === 'terminal';
-    this.provider = agent?.provider === 'codex' ? 'codex' : 'claude';
+    this.provider = providerOf(agent);
 
     // Troca de agente (ou a caixa passou a valer/deixou de valer): o conteúdo vem do rascunho guardado.
     const shown = `${key}|${ready}`;

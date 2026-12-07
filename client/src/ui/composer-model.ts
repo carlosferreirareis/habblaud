@@ -3,6 +3,7 @@
 // que listam e o que cada tecla faz neles), a linha de situação de cada envio e o ritmo da consulta da entrega.
 // No Codex a mensagem entra na fila da sessão (`codex queue`) e vira prompt quando ela fica ociosa: "Entregue" diz
 // isso; sem quem entregue (no Docker, o auxiliar do host), a dica é a do `npm run codex:bridge`.
+// No Gemini (Antigravity) sem `canMessage`, a caixa fica oculta (`kind: 'off'`) sem mostrar a dica do plugin do Claude.
 import { MESSAGE_MAX, panelCommandReason } from '../../../shared/messages';
 import type { AgentInfo, OutboxStatus, Provider, SessionCommand } from '../../../shared/types';
 import { tr } from '../../../shared/i18n';
@@ -34,9 +35,18 @@ export function composerMode(agent: AgentInfo | undefined, env: ComposerEnv): Co
   if (!agent || agent.status === 'offline' || agent.status === 'done') return { kind: 'off', text: tr('Sessão encerrada') };
   if (agent.provider === 'grok') return { kind: 'off', text: tr('O Grok Build não recebe mensagens pelo escritório: escreva no terminal do grok') };
   const codex = agent.provider === 'codex';
-  if (!env.enabled) return { kind: 'off', text: codex ? tr('Para responder, use o Codex') : tr('Para responder, use o terminal do Claude Code') };
+  const gemini = agent.provider === 'gemini';
+  if (!env.enabled) {
+    return {
+      kind: 'off',
+      text: codex ? tr('Para responder, use o Codex') : gemini ? tr('Para responder, use o Antigravity/Gemini') : tr('Para responder, use o terminal do Claude Code'),
+    };
+  }
   if (!env.local) return { kind: 'off', text: tr('Para mandar mensagens por aqui, abra o Habblaud por http://localhost (ou 127.0.0.1)') };
-  if (!agent.canMessage) return { kind: 'hint', text: codex ? CODEX_BRIDGE_HINT : PLUGIN_HINT };
+  if (!agent.canMessage) {
+    if (gemini) return { kind: 'off', text: tr('Para responder, use o Antigravity/Gemini') };
+    return { kind: 'hint', text: codex ? CODEX_BRIDGE_HINT : PLUGIN_HINT };
+  }
   return { kind: 'ready' };
 }
 
@@ -263,9 +273,12 @@ export function pollDelay(elapsed: number): number {
 export const LOST_ERROR = tr('o Habblaud não conhece mais esta mensagem (ele reiniciou?)');
 export const TIMEOUT_ERROR = tr('sem notícia da entrega: confira no terminal do Claude Code');
 export const CODEX_TIMEOUT_ERROR = tr('sem notícia da entrega: confira no Codex');
+export const GEMINI_TIMEOUT_ERROR = tr('sem notícia da entrega: confira no Antigravity/Gemini');
 export const OFFLINE_ERROR = tr('não foi possível falar com o Habblaud');
 
 /** Prazo da consulta acabou sem notícia: onde conferir. */
 export function timeoutError(provider: Provider = 'claude'): string {
-  return provider === 'codex' ? CODEX_TIMEOUT_ERROR : TIMEOUT_ERROR;
+  if (provider === 'codex') return CODEX_TIMEOUT_ERROR;
+  if (provider === 'gemini') return GEMINI_TIMEOUT_ERROR;
+  return TIMEOUT_ERROR;
 }
