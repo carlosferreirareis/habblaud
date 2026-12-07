@@ -244,19 +244,19 @@ describe('mod/habblaud-gemini/hook.mjs (funções & processo)', () => {
   it('geminiHomeOf e accountOf em caminhos Windows e Unix (antigravity, antigravity-ide, antigravity-cli)', () => {
     expect(hook.geminiHomeOf({ HOME: '/u', GEMINI_HOME: '~/.gemini-custom/' }, {})).toBe(resolve('/u/.gemini-custom'));
     expect(
-      hook.geminiHomeOf({ HOME: '/u' }, { transcriptPath: '/home/carlo/.gemini-ide/antigravity-ide/brain/123/transcript.jsonl' }),
-    ).toBe(resolve('/home/carlo/.gemini-ide'));
+      hook.geminiHomeOf({ HOME: '/u' }, { transcriptPath: '/home/alex/.gemini-ide/antigravity-ide/brain/123/transcript.jsonl' }),
+    ).toBe(resolve('/home/alex/.gemini-ide'));
     expect(
-      hook.geminiHomeOf({ HOME: '/u' }, { artifactDirectoryPath: '/home/carlo/.gemini-cli/antigravity-cli/artifacts' }),
-    ).toBe(resolve('/home/carlo/.gemini-cli'));
+      hook.geminiHomeOf({ HOME: '/u' }, { artifactDirectoryPath: '/home/alex/.gemini-cli/antigravity-cli/artifacts' }),
+    ).toBe(resolve('/home/alex/.gemini-cli'));
 
     const winHome = hook.geminiHomeOf(
       { HOME: '/u' },
-      { transcriptPath: 'C:\\Users\\carlo\\.gemini-win\\antigravity\\brain\\123\\transcript.jsonl' },
+      { transcriptPath: 'C:\\Users\\alex\\.gemini-win\\antigravity\\brain\\123\\transcript.jsonl' },
     );
-    expect(winHome.replace(/\\/g, '/').endsWith('Users/carlo/.gemini-win')).toBe(true);
-    expect(hook.accountOf('C:\\Users\\carlo\\.gemini-win')).toBe('.gemini-win');
-    expect(hook.accountOf('/home/carlo/.gemini')).toBe('.gemini');
+    expect(winHome.replace(/\\/g, '/').endsWith('Users/alex/.gemini-win')).toBe(true);
+    expect(hook.accountOf('C:\\Users\\alex\\.gemini-win')).toBe('.gemini-win');
+    expect(hook.accountOf('/home/alex/.gemini')).toBe('.gemini');
     expect(hook.geminiHomeOf({ HOME: '/u' }, { transcriptPath: 'relativo/antigravity/transcript.jsonl' })).toBe(join('/u', '.gemini'));
   });
 
@@ -416,19 +416,19 @@ describe('scripts/gemini-install.ts', () => {
 
   it('doubleQuote e hookCommand usam aspas duplas compatíveis com Windows cmd /c e Unix sh -c', () => {
     expect(doubleQuote('C:\\Program Files\\nodejs\\node.exe')).toBe('"C:\\Program Files\\nodejs\\node.exe"');
-    const winCmd = hookCommand('C:\\Users\\carlo\\Tools\\habblaud\\mod\\habblaud-gemini\\hook.mjs');
-    expect(winCmd).toBe('node "C:\\Users\\carlo\\Tools\\habblaud\\mod\\habblaud-gemini\\hook.mjs"');
+    const winCmd = hookCommand('C:\\Users\\alex\\Tools\\habblaud\\mod\\habblaud-gemini\\hook.mjs');
+    expect(winCmd).toBe('node "C:\\Users\\alex\\Tools\\habblaud\\mod\\habblaud-gemini\\hook.mjs"');
     expect(winCmd).not.toContain("'");
 
     const winWithNode = hookCommand(
-      'C:\\Users\\carlo\\Tools\\habblaud\\mod\\habblaud-gemini\\hook.mjs',
+      'C:\\Users\\alex\\Tools\\habblaud\\mod\\habblaud-gemini\\hook.mjs',
       'C:\\Program Files\\nodejs\\node.exe',
     );
     expect(winWithNode).toBe(
-      '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\carlo\\Tools\\habblaud\\mod\\habblaud-gemini\\hook.mjs"',
+      '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\alex\\Tools\\habblaud\\mod\\habblaud-gemini\\hook.mjs"',
     );
     expect(winWithNode).not.toContain("'");
-    expect(scriptPathOf(winWithNode)).toBe('C:\\Users\\carlo\\Tools\\habblaud\\mod\\habblaud-gemini\\hook.mjs');
+    expect(scriptPathOf(winWithNode)).toBe('C:\\Users\\alex\\Tools\\habblaud\\mod\\habblaud-gemini\\hook.mjs');
     expect(scriptPathOf('node "/repo/mod/habblaud-gemini/hook.mjs"')).toBe('/repo/mod/habblaud-gemini/hook.mjs');
   });
 

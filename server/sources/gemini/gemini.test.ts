@@ -214,13 +214,13 @@ describe('contas do Gemini', () => {
 
     const g1 = join(tmp.dir, '.gemini');
     mkdirSync(join(g1, 'antigravity'), { recursive: true });
-    writeFileSync(join(g1, 'google_accounts.json'), JSON.stringify({ active: 'carlo@example.com', old: [] }));
+    writeFileSync(join(g1, 'google_accounts.json'), JSON.stringify({ active: 'alex@example.com', old: [] }));
 
     const g2 = join(tmp.dir, '.gemini-extra');
     mkdirSync(join(g2, 'antigravity-ide'), { recursive: true });
     writeFileSync(join(g2, 'google_accounts.json'), JSON.stringify({ active: 'invalid-no-at' }));
 
-    expect(readGeminiEmail(g1)).toBe('carlo@example.com');
+    expect(readGeminiEmail(g1)).toBe('alex@example.com');
     expect(readGeminiEmail(g2)).toBeUndefined();
 
     const single = detectGeminiAccounts([g1], { home: tmp.dir, env: {} });
@@ -229,7 +229,7 @@ describe('contas do Gemini', () => {
       provider: 'gemini',
       short: 'G',
       name: 'Gemini',
-      email: 'carlo@example.com',
+      email: 'alex@example.com',
       color: ACCOUNT_COLORS[0],
     });
 
@@ -271,7 +271,7 @@ describe('arquivos do Gemini', () => {
     const winUri = 'file:///c%3A/Users/user/Documents/repo/app';
     expect(pathFromUri(winUri)?.toLowerCase()).toContain('users');
     expect(pathFromUri(winUri)).toMatch(/^[cC]:[\\/]/);
-    expect(pathFromUri('file:///home/carlo/proj')).toMatch(/home[\\/]carlo[\\/]proj/);
+    expect(pathFromUri('file:///home/alex/proj')).toMatch(/home[\\/]alex[\\/]proj/);
 
     const tmp = tempDir('habblaud-gemini-proj-');
     cleanups.push(tmp.cleanup);
@@ -325,7 +325,7 @@ describe('arquivos do Gemini', () => {
 describe('parser de transcript do Gemini', () => {
   it('unwrapArgs desempacota strings JSON-serializadas recursivamente sem corromper texto normal', () => {
     const raw = {
-      Path: '"c:\\\\Users\\\\carlo\\\\file.ts"',
+      Path: '"c:\\\\Users\\\\alex\\\\file.ts"',
       WaitMsBeforeAsync: '5000',
       Recursive: 'true',
       steps: '[{"title":"\\"Passo 1\\"","status":"in_progress"}]',
@@ -334,7 +334,7 @@ describe('parser de transcript do Gemini', () => {
       Content: '"{\\"key\\": 123}"',
     };
     const unwrapped = unwrapArgs(raw);
-    expect(unwrapped.Path).toBe('c:\\Users\\carlo\\file.ts');
+    expect(unwrapped.Path).toBe('c:\\Users\\alex\\file.ts');
     expect(unwrapped.WaitMsBeforeAsync).toBe(5000);
     expect(unwrapped.Recursive).toBe(true);
     expect(unwrapped.steps).toEqual([{ title: 'Passo 1', status: 'in_progress' }]);
