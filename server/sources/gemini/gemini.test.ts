@@ -268,7 +268,7 @@ describe('arquivos do Gemini', () => {
   });
 
   it('pathFromUri, readProjectDirs e matchWorkspaceFromDoc', () => {
-    const winUri = 'file:///c%3A/Users/carlo/OneDrive/repo/app';
+    const winUri = 'file:///c%3A/Users/user/Documents/repo/app';
     expect(pathFromUri(winUri)?.toLowerCase()).toContain('users');
     expect(pathFromUri(winUri)).toMatch(/^[cC]:[\\/]/);
     expect(pathFromUri('file:///home/carlo/proj')).toMatch(/home[\\/]carlo[\\/]proj/);
